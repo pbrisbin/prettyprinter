@@ -47,6 +47,7 @@ import qualified Data.Text              as T
 import qualified Data.Text.IO           as T
 import qualified Data.Text.Lazy         as TL
 import qualified Data.Text.Lazy.Builder as TLB
+import           Data.Word              (Word8)
 import qualified System.Console.ANSI    as ANSI
 import           System.IO              (Handle, hPutChar, stdout)
 
@@ -77,8 +78,20 @@ modifyIORef' ref f = do
 
 
 -- | The 8 ANSI terminal colors.
-data Color = Black | Red | Green | Yellow | Blue | Magenta | Cyan | White
-    deriving (Eq, Ord, Show)
+data Color
+  = Black
+  | Red
+  | Green
+  | Yellow
+  | Blue
+  | Magenta
+  | Cyan
+  | White
+  | Palette Word8
+  -- ^ Select from the xterm-256-color palette by index (0-255)
+  --
+  -- NB. 'Intensity' is ignored when using 'Palette'.
+  deriving (Eq, Ord, Show)
 
 -- | Dull or vivid coloring, as supported by ANSI terminals.
 data Intensity = Vivid | Dull
@@ -310,8 +323,18 @@ styleToRawText = T.pack . ANSI.setSGRCode . stylesToSgrs
     stylesToSgrs :: AnsiStyle -> [ANSI.SGR]
     stylesToSgrs (SetAnsiStyle fg bg b i u f) = catMaybes
         [ Just ANSI.Reset
-        , fmap (\(intensity, c) -> ANSI.SetColor ANSI.Foreground (convertIntensity intensity) (convertColor c)) fg
-        , fmap (\(intensity, c) -> ANSI.SetColor ANSI.Background (convertIntensity intensity) (convertColor c)) bg
+        , fmap
+            (\(intensity, c) -> case c of
+                Palette w -> ANSI.SetPaletteColor ANSI.Foreground w
+                _         -> ANSI.SetColor ANSI.Foreground (convertIntensity intensity) (convertColor c)
+            )
+            fg
+        , fmap
+            (\(intensity, c) -> case c of
+                Palette w -> ANSI.SetPaletteColor ANSI.Background w
+                _         -> ANSI.SetColor ANSI.Background (convertIntensity intensity) (convertColor c)
+            )
+            bg
         , fmap (\_              -> ANSI.SetConsoleIntensity ANSI.BoldIntensity) b
         , fmap (\_              -> ANSI.SetItalicized True) i
         , fmap (\_              -> ANSI.SetUnderlining ANSI.SingleUnderline) u
@@ -333,7 +356,7 @@ styleToRawText = T.pack . ANSI.setSGRCode . stylesToSgrs
         Magenta -> ANSI.Magenta
         Cyan    -> ANSI.Cyan
         White   -> ANSI.White
-
+        Palette _ -> error "cannot use convertColor on Palette"
 
 
 -- | @('renderStrict' sdoc)@ takes the output @sdoc@ from a rendering and
