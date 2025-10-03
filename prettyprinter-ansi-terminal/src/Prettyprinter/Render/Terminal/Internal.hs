@@ -323,41 +323,30 @@ styleToRawText = T.pack . ANSI.setSGRCode . stylesToSgrs
     stylesToSgrs :: AnsiStyle -> [ANSI.SGR]
     stylesToSgrs (SetAnsiStyle fg bg b i u f) = catMaybes
         [ Just ANSI.Reset
-        , fmap
-            (\(intensity, c) -> case c of
-                Palette w -> ANSI.SetPaletteColor ANSI.Foreground w
-                _         -> ANSI.SetColor ANSI.Foreground (convertIntensity intensity) (convertColor c)
-            )
-            fg
-        , fmap
-            (\(intensity, c) -> case c of
-                Palette w -> ANSI.SetPaletteColor ANSI.Background w
-                _         -> ANSI.SetColor ANSI.Background (convertIntensity intensity) (convertColor c)
-            )
-            bg
+        , fmap (\(intensity, c) -> setColor ANSI.Foreground intensity c) fg
+        , fmap (\(intensity, c) -> setColor ANSI.Background intensity c) bg
         , fmap (\_              -> ANSI.SetConsoleIntensity ANSI.BoldIntensity) b
         , fmap (\_              -> ANSI.SetItalicized True) i
         , fmap (\_              -> ANSI.SetUnderlining ANSI.SingleUnderline) u
         , fmap (\_              -> ANSI.SetConsoleIntensity ANSI.FaintIntensity) f
         ]
 
+    setColor :: ANSI.ConsoleLayer -> Intensity -> Color -> ANSI.SGR
+    setColor layer intensity c = case c of
+      Black     -> ANSI.SetColor layer (convertIntensity intensity) ANSI.Black
+      Red       -> ANSI.SetColor layer (convertIntensity intensity) ANSI.Red
+      Green     -> ANSI.SetColor layer (convertIntensity intensity) ANSI.Green
+      Yellow    -> ANSI.SetColor layer (convertIntensity intensity) ANSI.Yellow
+      Blue      -> ANSI.SetColor layer (convertIntensity intensity) ANSI.Blue
+      Magenta   -> ANSI.SetColor layer (convertIntensity intensity) ANSI.Magenta
+      Cyan      -> ANSI.SetColor layer (convertIntensity intensity) ANSI.Cyan
+      White     -> ANSI.SetColor layer (convertIntensity intensity) ANSI.White
+      Palette w -> ANSI.SetPaletteColor layer w
+
     convertIntensity :: Intensity -> ANSI.ColorIntensity
     convertIntensity = \i -> case i of
         Vivid -> ANSI.Vivid
         Dull  -> ANSI.Dull
-
-    convertColor :: Color -> ANSI.Color
-    convertColor = \c -> case c of
-        Black   -> ANSI.Black
-        Red     -> ANSI.Red
-        Green   -> ANSI.Green
-        Yellow  -> ANSI.Yellow
-        Blue    -> ANSI.Blue
-        Magenta -> ANSI.Magenta
-        Cyan    -> ANSI.Cyan
-        White   -> ANSI.White
-        Palette _ -> error "cannot use convertColor on Palette"
-
 
 -- | @('renderStrict' sdoc)@ takes the output @sdoc@ from a rendering and
 -- transforms it to strict text.
